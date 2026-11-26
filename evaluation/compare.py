@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Compare two folders of CertiRocq-Wasm binaries: size, node runtime, wasmtime
-(AOT) compile time and runtime. Emits GitHub-flavoured markdown.
+(AOT) runtime. Emits GitHub-flavoured markdown.
 
 The two sides are measured *interleaved*, run by run, so machine drift is
 common-mode rather than landing entirely on one side -- which is what
@@ -21,10 +21,8 @@ from __future__ import annotations
 
 import click
 import json
-import math
 import os
 import platform
-import random
 import re
 import shutil
 import statistics
@@ -194,19 +192,17 @@ def run_wasmtime(cwasm: Path) -> dict:
     return json.loads(line)
 
 
-def aot_compile(wasm: Path, out: Path) -> tuple[float | None, str | None]:
-    """Serialize `wasm` to a .cwasm, returning (compile_ms, error)."""
+def aot_compile(wasm: Path, out: Path) -> str | None:
+    """Serialize `wasm` to a .cwasm, returning an error on failure."""
     from wasmtime import Engine, Module
 
     engine = Engine(wasmtime_config())
     try:
-        t0 = time.perf_counter()
         blob = Module(engine, wasm.read_bytes()).serialize()
-        dt = (time.perf_counter() - t0) * 1000.0
         out.write_bytes(blob)
-        return dt, None
+        return None
     except Exception as exc:
-        return None, f"{type(exc).__name__}: {exc}"[:200]
+        return f"{type(exc).__name__}: {exc}"[:200]
 
 
 # ------------------------------------------------------------- value check
@@ -244,34 +240,8 @@ def median(xs):
     return statistics.median(xs) if xs else float("nan")
 
 
-def boot_ratio_ci(a: list[float], b: list[float], iters: int = 10000, seed: int = 0):
-    """Percentile CI for median(b)/median(a), resampling rounds *paired* so the
-    interleaving is respected."""
-    n = min(len(a), len(b))
-    if n < 3:
-        return None
-    rng = random.Random(seed)
-    a, b = a[:n], b[:n]
-    out = []
-    for _ in range(iters):
-        idx = [rng.randrange(n) for _ in range(n)]
-        ma = statistics.median([a[i] for i in idx])
-        mb = statistics.median([b[i] for i in idx])
-        if ma > 0:
-            out.append(mb / ma)
-    if not out:
-        return None
-    out.sort()
-    return out[int(0.025 * len(out))], out[int(0.975 * len(out))]
-
-
 def pct(ratio: float) -> str:
     return f"{(ratio - 1.0) * 100:+.1f}%"
-
-
-def geomean(xs: list[float]) -> float:
-    xs = [x for x in xs if x and x > 0 and math.isfinite(x)]
-    return math.exp(sum(map(math.log, xs)) / len(xs)) if xs else float("nan")
 
 
 # -------------------------------------------------------------------- model
@@ -282,7 +252,6 @@ class Variant:
     folder: Path
     wasm: dict[str, Path] = field(default_factory=dict)
     cwasm: dict[str, Path] = field(default_factory=dict)
-    compile_ms: dict[str, float] = field(default_factory=dict)
     times: dict[tuple[str, str], list[float]] = field(default_factory=dict)  # (engine, prog) -> mains
     startup: dict[tuple[str, str], list[float]] = field(default_factory=dict)
     facts: dict[tuple[str, str], dict] = field(default_factory=dict)  # result/bytes_used/oom
@@ -359,19 +328,18 @@ def main(folder_a, folder_b, runs, engine, program, node,
     if not common:
         raise click.UsageError("no programs in common between the two folders")
 
-    # ---- AOT compile (also a metric: wasmtime compile time and .cwasm size)
+    # ---- AOT compile for execution and .cwasm size
     if "wasmtime" in engines:
         for v in variants:
             d = tmp / f"cwasm-{v.label.replace('/', '_')}"
             d.mkdir(parents=True, exist_ok=True)
             for prog in common:
                 out = d / f"{prog}.cwasm"
-                ms, err = aot_compile(v.wasm[prog], out)
+                err = aot_compile(v.wasm[prog], out)
                 if err:
                     v.errors[("wasmtime", prog)] = f"AOT compile failed: {err}"
                 else:
                     v.cwasm[prog] = out
-                    v.compile_ms[prog] = ms
                 print(f"  compiled {v.label}/{prog}", file=sys.stderr)
 
     # ---- decidable answer check (outside the measured region)
@@ -427,7 +395,6 @@ def main(folder_a, folder_b, runs, engine, program, node,
                 "folder": str(v.folder),
                 "sizes": {p: v.wasm[p].stat().st_size for p in common},
                 "cwasm_sizes": {p: v.cwasm[p].stat().st_size for p in v.cwasm},
-                "compile_ms": v.compile_ms,
                 "times": {f"{e}/{p}": t for (e, p), t in v.times.items()},
                 "startup": {f"{e}/{p}": t for (e, p), t in v.startup.items()},
                 "facts": {f"{e}/{p}": f for (e, p), f in v.facts.items()},
@@ -470,24 +437,29 @@ def render(variants, common, only_a, only_b, engines, opts) -> str:
         sep += "---:|---:|---:|"
     w(head)
     w(sep)
-    ratios, cratios = [], []
+    total_a = total_b = ctotal_a = ctotal_b = 0
     for p in common:
         sa, sb = a.wasm[p].stat().st_size, b.wasm[p].stat().st_size
         r = sb / sa if sa else float("nan")
-        ratios.append(r)
+        total_a += sa
+        total_b += sb
         row = f"| `{p}` | {sa / 1024:,.0f} KB | {sb / 1024:,.0f} KB | {pct(r)} |"
         if "wasmtime" in engines:
             if p in a.cwasm and p in b.cwasm:
                 ca, cb = a.cwasm[p].stat().st_size, b.cwasm[p].stat().st_size
                 cr = cb / ca if ca else float("nan")
-                cratios.append(cr)
+                ctotal_a += ca
+                ctotal_b += cb
                 row += f" {ca / 1024:,.0f} KB | {cb / 1024:,.0f} KB | {pct(cr)} |"
             else:
                 row += " -- | -- | -- |"
         w(row)
-    tot = f"| **geomean** | | | **{pct(geomean(ratios))}** |"
+    change = pct(total_b / total_a) if total_a else "--"
+    tot = f"| **sum** | {total_a / 1024:,.0f} KB | {total_b / 1024:,.0f} KB | **{change}** |"
     if "wasmtime" in engines:
-        tot += f" | | **{pct(geomean(cratios))}** |" if cratios else " | | -- |"
+        change = pct(ctotal_b / ctotal_a) if ctotal_a else "--"
+        tot += (f" {ctotal_a / 1024:,.0f} KB | {ctotal_b / 1024:,.0f} KB | **{change}** |"
+                if ctotal_a or ctotal_b else " -- | -- | -- |")
     w(tot)
     w("")
 
@@ -507,7 +479,7 @@ def render(variants, common, only_a, only_b, engines, opts) -> str:
         w("")
         w("| program | A | B | Δ |")
         w("|---|---:|---:|---:|")
-        mratios = []
+        total_a = total_b = 0
         for p_ in common:
             ba, bb = bytes_used(a, p_), bytes_used(b, p_)
             if ba is None or bb is None:
@@ -516,56 +488,46 @@ def render(variants, common, only_a, only_b, engines, opts) -> str:
                   f"{'--' if bb is None else f'{bb:,}'} | no data ({', '.join(missing)}) |")
                 continue
             r = bb / ba if ba else float("nan")
-            mratios.append(r)
+            total_a += ba
+            total_b += bb
             w(f"| `{p_}` | {ba:,} | {bb:,} | {pct(r) if ba != bb else '--'} |")
-        w(f"| **geomean** | | | **{pct(geomean(mratios))}** |")
+        change = pct(total_b / total_a) if total_a else "--"
+        w(f"| **sum** | {total_a:,} | {total_b:,} | **{change}** |")
         w("")
 
     # ---- timing, per engine
     for engine in engines:
         w(f"### Runtime -- {engine}" + (" (AOT `.cwasm`)" if engine == "wasmtime" else ""))
         w("")
-        w(f"Median of {opts.runs} interleaved rounds, `main_function` only, in ms. "
-          f"CI is a 95% paired bootstrap on the median ratio; **bold** = CI excludes 0%.")
+        w(f"Median of {opts.runs} interleaved rounds, `main_function` only, in ms.")
         w("")
-        extra = " compile |" if engine == "wasmtime" else ""
-        extrasep = "---:|" if engine == "wasmtime" else ""
-        w(f"| program | A | B | Δ | 95% CI |{extra}")
-        w(f"|---|---:|---:|---:|---|{extrasep}")
-        ratios = []
+        w("| program | A | B | Δ |")
+        w("|---|---:|---:|---:|")
+        total_a = total_b = 0.0
         for p in common:
             key = (engine, p)
             ta, tb = a.times.get(key, []), b.times.get(key, [])
             if not ta or not tb:
                 fails = [f"{tag}: {v.errors[key]}" for v, tag in ((a, "A"), (b, "B")) if key in v.errors]
                 cells = [f"{median(t):.2f}" if t else "--" for t in (ta, tb)]
-                w(f"| `{p}` | {cells[0]} | {cells[1]} | -- | "
-                  f"{'; '.join(fails) or 'no data'} |" + (" -- |" if engine == "wasmtime" else ""))
+                w(f"| `{p}` | {cells[0]} | {cells[1]} | "
+                  f"{'; '.join(fails) or 'no data'} |")
                 continue
             ma, mb = median(ta), median(tb)
             r = mb / ma if ma else float("nan")
-            ratios.append(r)
-            ci = boot_ratio_ci(ta, tb)
-            if ci:
-                sig = ci[0] > 1.0 or ci[1] < 1.0
-                cis = f"{pct(ci[0])} .. {pct(ci[1])}"
-            else:
-                sig, cis = False, "--"
-            d = f"**{pct(r)}**" if sig else pct(r)
-            row = f"| `{p}` | {ma:.2f} | {mb:.2f} | {d} | {cis} |"
-            if engine == "wasmtime":
-                ca, cb = a.compile_ms.get(p), b.compile_ms.get(p)
-                row += f" {ca:.0f} -> {cb:.0f} ms |" if ca and cb else " -- |"
+            total_a += ma
+            total_b += mb
+            row = f"| `{p}` | {ma:.2f} | {mb:.2f} | {pct(r)} |"
             w(row)
-        w(f"| **geomean** | | | **{pct(geomean(ratios))}** | |" + (" |" if engine == "wasmtime" else ""))
+        change = pct(total_b / total_a) if total_a else "--"
+        w(f"| **sum** | {total_a:.2f} | {total_b:.2f} | **{change}** |")
         w("")
 
         if nullv:
             w(f"<details><summary>Null arm (A vs A', same bytes) -- this run's noise floor</summary>")
             w("")
-            w("| program | A | A' | Δ | 95% CI |")
-            w("|---|---:|---:|---:|---|")
-            worst = 0.0
+            w("| program | A | A' | Δ |")
+            w("|---|---:|---:|---:|")
             for p in common:
                 key = (engine, p)
                 ta, tn = a.times.get(key, []), nullv.times.get(key, [])
@@ -573,16 +535,7 @@ def render(variants, common, only_a, only_b, engines, opts) -> str:
                     continue
                 ma, mn = median(ta), median(tn)
                 r = mn / ma if ma else float("nan")
-                ci = boot_ratio_ci(ta, tn)
-                if ci:
-                    worst = max(worst, abs(ci[0] - 1), abs(ci[1] - 1))
-                    cis, sig = f"{pct(ci[0])} .. {pct(ci[1])}", (ci[0] > 1.0 or ci[1] < 1.0)
-                else:
-                    cis, sig = "--", False
-                w(f"| `{p}` | {ma:.2f} | {mn:.2f} | {'**' + pct(r) + '**' if sig else pct(r)} | {cis} |")
-            w("")
-            w(f"Widest null CI bound: **±{worst * 100:.1f}%**. Treat A-vs-B effects "
-              f"smaller than that as unresolved on this machine.")
+                w(f"| `{p}` | {ma:.2f} | {mn:.2f} | {pct(r)} |")
             w("")
             w("</details>")
             w("")
@@ -626,6 +579,15 @@ def render(variants, common, only_a, only_b, engines, opts) -> str:
     w("<details><summary>How this was measured</summary>")
     w("")
     w(f"- `{Path(__file__).name} {' '.join(sys.argv[1:])}`")
+    try:
+        revision = subprocess.run(
+            ["git", "describe", "--always", "--dirty", "--tags"],
+            cwd=Path(__file__).resolve().parent,
+            capture_output=True, text=True, check=True,
+        ).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        revision = "unavailable"
+    w(f"- certicoqwasm-testing: `{revision}`")
     w(f"- {opts.runs} rounds per program; within each round every variant runs "
       f"back-to-back, and the order flips every round, so drift and ordering are common-mode.")
     w("- A fresh process per measurement (cold engine on both sides).")
