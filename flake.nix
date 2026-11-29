@@ -11,7 +11,7 @@
     # The lock records rev + narHash, and cross-owner overrides work, so
     # upstream-vs-fork comparisons need no extra machinery.
     certirocq-src = {
-      url = "github:CertiRocq/certirocq/943b52ae654708130f241ccf8a50ecb95a7956e2";
+      url = "github:CertiRocq/certirocq/ce05eb4d016e49868ef1eb8da89b3b4865adc0ea";
       flake = false;
     };
   };
@@ -40,7 +40,7 @@
 
         # MetaRocq snapshot, which has to move with the certirocq-src revision --
         # upstream tracks the *branch* `9.1` (.nix/config.nix, build.yml), so there is
-        # no pin to copy and each era needs its own. Two boundaries found so far:
+        # no pin to copy and each era needs its own. Three boundaries found so far:
         #
         #   b700cc6a (2026-06-09, "Complete the MetaRocq pipeline") starts importing
         #     EImplementLazyForce, which the 1.5.1 release nixpkgs selects for Rocq 9.1
@@ -54,12 +54,18 @@
         #     build on a manifest that does not match the extracted ML.  This is late in
         #     the build, after all of theories/ compiles, so it looks like a packaging
         #     error rather than a version mismatch.
+        #   f99b715b (2026-11-26, "Use MetaRocq's ETransform refactoring", merged as
+        #     PR #197) needs aa3cd755 ("Refactor erasure correctness around ETransform.t")
+        #     or later; the same era also adapts to the cofixpoint-to-lazy-fixpoint
+        #     pipeline (3c550944, 199e48f7) and to the step-indexed evaluation
+        #     (0ec02f44), all of which post-date 51b14e4b.
         #
         # c8cd4605 is the snapshot for the era in between (it was the branch tip for the
-        # whole 2026-08-10..2026-10-30 gap).  51b14e4b is the current branch tip.
-        metarocqVersion = "1.5.1-9.1-51b14e4b";
-        metarocqRev = "51b14e4bb5f4580f00f60208ff8dbf31f3ad6f56";
-        metarocqHash = "sha256-sQ4q/ndbWiiXg4xhT3mNfPz1qjOi3hTu5wfLm27lIjQ=";
+        # whole 2026-08-10..2026-10-30 gap).  51b14e4b covers 1afbc3a4..943b52ae.
+        # 0f34d182 is the current branch tip.
+        metarocqVersion = "1.5.1-9.1-0f34d182";
+        metarocqRev = "0f34d1826cb8672474e699b0a1cbf51c39638fda";
+        metarocqHash = "sha256-AV8yyB1zodrI65G4ALlq6ea2g+ufKUKKyN8jcQ9HtaA=";
 
         rocqPackages = pkgs.rocqPackages_9_1.overrideScope (
           self: super: {

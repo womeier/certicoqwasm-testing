@@ -3,17 +3,17 @@
     "certirocq-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1793708125,
-        "narHash": "sha256-fv6ZynXjTtIbIa33WYp1fn4bKY+iNSTyvle6ICWHG5k=",
+        "lastModified": 1795794365,
+        "narHash": "sha256-y0c+/24D4HJYA1GZHFqYEp2+K9ca7RanrQaPrY7h6zM=",
         "owner": "CertiRocq",
         "repo": "certirocq",
-        "rev": "943b52ae654708130f241ccf8a50ecb95a7956e2",
+        "rev": "ce05eb4d016e49868ef1eb8da89b3b4865adc0ea",
         "type": "github"
       },
       "original": {
         "owner": "CertiRocq",
         "repo": "certirocq",
-        "rev": "943b52ae654708130f241ccf8a50ecb95a7956e2",
+        "rev": "ce05eb4d016e49868ef1eb8da89b3b4865adc0ea",
         "type": "github"
       }
     },
@@ -22,11 +22,11 @@
         "systems": "systems"
       },
       "locked": {
-        "lastModified": 1791914995,
-        "narHash": "sha256-Zf/xfQEAasnwnmEfHqW/4hjDE/s44yn2hD4RuVIZRjA=",
+        "lastModified": 1794427683,
+        "narHash": "sha256-o7ey9gEilsxaifqJWnBDlYSKbNWYQYtKwDyXeZU2kaU=",
         "owner": "numtide",
         "repo": "flake-utils",
-        "rev": "b7a79d3fea1e214f6d668d521cecec0c01e26544",
+        "rev": "cd489559845d81f673a12885576016c65cbe9363",
         "type": "github"
       },
       "original": {
@@ -37,11 +37,11 @@
     },
     "nixpkgs": {
       "locked": {
-        "lastModified": 1792502884,
-        "narHash": "sha256-IoNisKcGbUjdd45qCqywGMCYmZ5EnkxezvLII0FWwNA=",
+        "lastModified": 1795761588,
+        "narHash": "sha256-lyvlcjA/bJySrgwKiEoIYFNkDJM6aOck6/9gGRm9He4=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "02c087f3fe673c9e317f206a627cb6b910336dbe",
+        "rev": "78cc855faf4382e44b781c23bf9f456b924ef0e2",
         "type": "github"
       },
       "original": {
@@ -60,11 +60,11 @@
     },
     "systems": {
       "locked": {
-        "lastModified": 1681028828,
-        "narHash": "sha256-Vy1rq5AaRuLzOxct8nz4T6wlgyUR7zLU309k9mBC768=",
+        "lastModified": 1791244623,
+        "narHash": "sha256-uuanbkFk8a313Zfrxdcz8Us/yQtaxNnKJtX8v0ZPpd8=",
         "owner": "nix-systems",
         "repo": "default",
-        "rev": "da67096a3b9bf56a91d16901293e51ba5b49a27e",
+        "rev": "d36eeed142f88b5a636f2e3856a53c61654cf29b",
         "type": "github"
       },
       "original": {
