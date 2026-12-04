@@ -1,0 +1,3 @@
+name:        upstream-main-dec-04-26
+description: Upstream main 3cd85d214a715205dd7c61824f63448b774fa5bd; MetaRocq 12e029c8, CompCert 3.17
+staged:      2026-12-04 from /nix/store/ad88zxivgdf9cclgnbyfrzl0my5p8fbk-certirocq-wasm-benchmarks-3cd85d21

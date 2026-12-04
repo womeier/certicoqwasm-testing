@@ -11,7 +11,7 @@
     # The lock records rev + narHash, and cross-owner overrides work, so
     # upstream-vs-fork comparisons need no extra machinery.
     certirocq-src = {
-      url = "github:CertiRocq/certirocq/943b52ae654708130f241ccf8a50ecb95a7956e2";
+      url = "github:CertiRocq/certirocq/3cd85d214a715205dd7c61824f63448b774fa5bd";
       flake = false;
     };
   };
@@ -56,26 +56,29 @@
         #     error rather than a version mismatch.
         #
         # c8cd4605 is the snapshot for the era in between (it was the branch tip for the
-        # whole 2026-08-10..2026-10-30 gap).  51b14e4b is the current branch tip.
-        metarocqVersion = "1.5.1-9.1-51b14e4b";
-        metarocqRev = "51b14e4bb5f4580f00f60208ff8dbf31f3ad6f56";
-        metarocqHash = "sha256-sQ4q/ndbWiiXg4xhT3mNfPz1qjOi3hTu5wfLm27lIjQ=";
+        # whole 2026-08-10..2026-10-30 gap). Current upstream uses Dune packages,
+        # built with its bundled MetaRocq overlay and the 9.1 snapshot below.
+        metarocqVersion = "1.5.1-9.1-12e029c8";
+        metarocqRev = "12e029c84d1113dc432f6865c6ae605237186fd8";
+        metarocqHash = "sha256-gCjt6LKRs52gdApXZc9QIyZezv2JtYZTZfWfNat+yJM=";
 
         rocqPackages = pkgs.rocqPackages_9_1.overrideScope (
           self: super: {
+            # Match upstream's CompCert version; 3.18 breaks eval_load's proof.
+            compcert = super.compcert.override { version = "3.17"; };
             # all metarocq-* attributes are derived from this one, so overriding the
             # release table here covers the erasure and safechecker plugins too
-            metarocq = super.metarocq.override (args: {
+            metarocq = self.callPackage (certirocq-src + "/.nix/coq-overlays/metarocq") {
               mkCoqDerivation =
                 drv:
-                (args.mkCoqDerivation drv).override {
+                (self.mkCoqDerivation drv).override {
                   defaultVersion = metarocqVersion;
                   release.${metarocqVersion} = {
                     rev = metarocqRev;
                     hash = metarocqHash;
                   };
                 };
-            });
+            };
 
             # nixpkgs pairs Rocq 9.1 with wasmcert 2.2.0, which is what the CertiRocq
             # 0.9.1 release needs. Revisions after CertiRocq PR #166 (478e9a82) need
@@ -130,8 +133,11 @@
               exit 1
             fi
 
-            # upstream's Makefiles call coqc/coq_makefile, which Rocq 9.1 no longer ships
-            (cd tests/lib && rocq makefile -f _CoqProject -o Makefile && make -j $NIX_BUILD_CORES)
+            # Compile the benchmark library directly; upstream now uses Dune
+            # and no longer ships tests/lib/_CoqProject.
+            for module in Binom Color vs sha256 coind stack_machine; do
+              rocq c -R tests CertiRocq.Tests tests/lib/$module.v
+            done
 
             # some benchmarks (e.g. vs_hard) need a lot of stack to compile
             ulimit -s unlimited || true
