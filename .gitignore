@@ -23,6 +23,7 @@ Makefile.plugin.conf
 
 
 *.wat
+!examples/wasmcert/add_i32.wat
 *.wasm
 *.cwasm
 *.c

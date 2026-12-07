@@ -111,4 +111,7 @@ make run-concordium-test
 
 ## Miscellaneous
 - Small Wasm example programs in `examples/wasm/`
-- Small WasmCert example proofs in `examples/wasmcert/` (including a script `wasm_to_coq.py` to import .wasm file to Rocq)
+- Small WasmCert example proofs in `examples/wasmcert/`. Run
+  `nix develop -c make -C examples/wasmcert` to build the sample Wasm binary
+  and import it directly into Rocq using `rocq-read-file` (`ReadFileBytes`).
+  `example.v` converts the imported byte array to the list expected by WasmCert.

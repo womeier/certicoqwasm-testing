@@ -1,5 +1,8 @@
-all: Makefile.coq
+all: add_i32.wasm Makefile.coq
 	make -f Makefile.coq all
+
+add_i32.wasm: add_i32.wat
+	wasm-tools parse $< -o $@
 
 clean: Makefile.coq
 	make -f Makefile.coq cleanall

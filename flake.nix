@@ -1,7 +1,7 @@
 {
   description = "CertiCoq-Wasm testing environment";
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    nixpkgs.url = "github:NixOS/nixpkgs/master";
     flake-utils.url = "github:numtide/flake-utils";
 
     # The CertiRocq revision under test. A flake input rather than a
@@ -167,6 +167,8 @@
           packages = [
             certirocq
             rocq-core
+            rocqPackages.read-file
+            rocqPackages.wasmcert
             pkgs.wasm-tools
             pkgs.binaryen
             pkgs.nodejs_24

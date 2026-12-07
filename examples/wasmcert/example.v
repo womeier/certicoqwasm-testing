@@ -2,6 +2,9 @@ From Stdlib Require Import
   ZArith List
   Strings.Byte.
 
+From Stdlib Require Import Array.PArray Uint63.
+From ReadFile Require Import ReadFile.
+
 From Wasm Require Import
   binary_format_parser binary_format_printer
   host
@@ -25,8 +28,11 @@ Module TestModule.
   )
 )
 *)
-(* obtained from .wasm file with script: https://github.com/womeier/certicoqwasm-testing/blob/master/examples/wasmcert/wasm_to_coq.py *)
-Definition test_bytes : list Byte.byte := x00 :: x61 :: x73 :: x6d :: x01 :: x00 :: x00 :: x00 :: x01 :: x07 :: x01 :: x60 :: x02 :: x7f :: x7f :: x01 :: x7f :: x03 :: x02 :: x01 :: x00 :: x07 :: x0b :: x01 :: x07 :: x61 :: x64 :: x64 :: x5f :: x69 :: x33 :: x32 :: x00 :: x00 :: x0a :: x09 :: x01 :: x07 :: x00 :: x20 :: x00 :: x20 :: x01 :: x6a :: x0b :: nil.
+From WasmCertExample Extra Dependency "add_i32.wasm" as add_i32_binary.
+ReadFileBytes add_i32_binary As test_byte_array.
+Definition test_bytes : list Byte.byte :=
+  List.map (fun i => PArray.get test_byte_array (Uint63.of_Z (Z.of_nat i)))
+    (List.seq 0 (Z.to_nat (Uint63.to_Z (PArray.length test_byte_array)))).
 
 Definition test_module_opt : option module := run_parse_module test_bytes.
 Compute test_module_opt.
